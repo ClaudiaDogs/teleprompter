@@ -62,3 +62,35 @@ export function toast(msg, ms = 1600) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
+
+// Tocco lungo (550 ms senza muovere il dito): chiama fn(x, y). Convive con i gestori di tocco e
+// trascinamento già presenti sull'elemento: se il dito si sposta, il tocco lungo non scatta.
+export function onLongPress(el, fn, ms = 550) {
+  let timer = 0, id = null, x = 0, y = 0;
+  const cancel = () => { clearTimeout(timer); timer = 0; id = null; };
+  el.addEventListener('pointerdown', e => {
+    if (e.button > 0 || timer) return;
+    id = e.pointerId; x = e.clientX; y = e.clientY;
+    timer = setTimeout(() => {
+      timer = 0; id = null;
+      if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(15);
+      fn(x, y);
+    }, ms);
+  });
+  el.addEventListener('pointermove', e => {
+    if (timer && e.pointerId === id && Math.hypot(e.clientX - x, e.clientY - y) > 8) cancel();
+  });
+  el.addEventListener('pointerup', cancel);
+  el.addEventListener('pointercancel', cancel);
+}
+
+// Indice del paragrafo (figlio diretto di container) all'altezza y dello schermo. Funziona anche con il
+// testo ribaltato o rimpicciolito, perché usa i rettangoli già trasformati. -1 se non c'è.
+export function paragraphAt(container, y) {
+  const ps = container.children;
+  for (let i = 0; i < ps.length; i++) {
+    const r = ps[i].getBoundingClientRect();
+    if (y >= r.top && y <= r.bottom) return i;
+  }
+  return -1;
+}

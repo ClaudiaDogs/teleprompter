@@ -214,6 +214,50 @@
   </div>
 </section>
 
+<!-- AUTORE (solo testo, da modificare) -->
+<section id="view-author" class="view" hidden>
+  <header class="topbar">
+    <button id="au-exit" class="btn">‹ Esci</button>
+    <input id="au-title" class="title-input" placeholder="Titolo" autocomplete="off">
+    <button id="au-scripts" class="btn">Script</button>
+    <span id="au-state" class="link-state"></span>
+  </header>
+  <div id="au-msg" class="rm-msg"></div>
+  <div id="au-library" class="rm-library" hidden>
+    <p class="muted">Scegli lo script da modificare (non si apre sul prompter):</p>
+    <ul id="au-list" class="rm-list"></ul>
+  </div>
+  <div id="au-main" class="au-main" hidden>
+    <div class="au-bar">
+      <div id="au-tools" class="ed-tools" role="toolbar" aria-label="Formattazione"></div>
+      <span class="au-sp"></span>
+      <span id="au-reading" class="au-reading" hidden>● in lettura</span>
+      <label class="au-follow"><input id="au-follow" type="checkbox" checked> Segui la lettura</label>
+      <span id="au-saved" class="muted small"></span>
+    </div>
+    <div id="au-scroll" class="au-scroll">
+      <div id="au-mark" class="au-mark" hidden></div>
+      <div id="au-text" class="rich-input" contenteditable="true" spellcheck="true"></div>
+    </div>
+  </div>
+</section>
+
+<!-- MODIFICA VELOCE (tocco lungo sul testo) -->
+<dialog id="qe-dialog" class="qe">
+  <div class="qe-head">
+    <strong>Modifica</strong>
+    <span class="muted small">la lettura continua</span>
+    <button id="qe-cancel" class="btn small">Annulla</button>
+    <button id="qe-save" class="btn small primary">Salva</button>
+  </div>
+  <div id="qe-tools" class="ed-tools qe-tools" role="toolbar" aria-label="Formattazione"></div>
+  <div class="qe-body">
+    <p id="qe-before" class="qe-ctx"></p>
+    <div id="qe-text" class="rich-input qe-text" contenteditable="true" spellcheck="true" data-placeholder="Riga vuota"></div>
+    <p id="qe-after" class="qe-ctx"></p>
+  </div>
+</dialog>
+
 <!-- INCOLLA -->
 <dialog id="paste-dialog" class="sheet">
   <div class="dlg-head">
@@ -253,6 +297,7 @@
       <div class="cl-actions">
         <button id="cl-remote" class="btn primary">Usa come telecomando</button>
         <button id="cl-display" class="btn">Usa come secondo schermo</button>
+        <button id="cl-author" class="btn">Usa come autore (solo testo)</button>
       </div>
     </section>
   </div>

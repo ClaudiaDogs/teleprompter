@@ -267,3 +267,36 @@ export function insertLines(lines) {
     sel.addRange(range);
   }
 }
+
+// ---------- barra di formattazione ----------
+
+// Comandi della barra (document.execCommand: l'unico modo che funziona in tutti i browser, Safari
+// compreso, per formattare la selezione di un campo modificabile).
+const COMMANDS = { bold: 'bold', italic: 'italic', underline: 'underline', strike: 'strikeThrough' };
+const HIGHLIGHT = '#ffeb3b';
+
+export function formatSelection(el, kind) {
+  el.focus();
+  if (kind === 'clear') document.execCommand('removeFormat');
+  else if (kind === 'highlight') {
+    if (!document.execCommand('hiliteColor', false, HIGHLIGHT)) document.execCommand('backColor', false, HIGHLIGHT);
+  } else document.execCommand(COMMANDS[kind]);
+}
+
+// Collega una barra con pulsanti [data-fmt] a un campo modificabile. Se la barra è vuota la riempie
+// con gli stessi pulsanti dell'editor. I pulsanti non tolgono la selezione al testo.
+export function bindFormatBar(tools, el, onChange) {
+  if (!tools.children.length) {
+    const model = document.getElementById('ed-tools');
+    for (const b of model.querySelectorAll('[data-fmt]')) tools.append(b.cloneNode(true));
+  }
+  const keep = e => { if (e.target.closest('[data-fmt]')) e.preventDefault(); };
+  tools.addEventListener('pointerdown', keep);
+  tools.addEventListener('mousedown', keep);
+  tools.addEventListener('click', e => {
+    const b = e.target.closest('[data-fmt]');
+    if (!b) return;
+    formatSelection(el, b.dataset.fmt);
+    onChange?.();
+  });
+}

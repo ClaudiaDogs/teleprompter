@@ -2,13 +2,14 @@
 // (stesse proporzioni, carattere, colori, margini, linea guida, timer e conto alla rovescia),
 // senza l'effetto specchio, insieme ad avanzamento e tempi.
 import { scriptLines, renderLines } from './rich.js';
-import { h, fmtTime, clamp } from './util.js';
+import { h, fmtTime, clamp, onLongPress, paragraphAt } from './util.js';
 import { buildPanel } from './panel.js';
 import { settingsSchema } from './settings-schema.js';
 
 export class RemoteView {
-  constructor({ onExit }) {
+  constructor({ onExit, onLongPress }) {
     this.onExit = onExit;
+    this.onLongPress = onLongPress; // tocco lungo su un paragrafo dell'anteprima: (indice) → modifica
     const q = id => document.getElementById(id);
     this.el = {
       title: q('rm-title'), state: q('rm-state'), msg: q('rm-msg'), library: q('rm-library'), list: q('rm-list'),
@@ -205,9 +206,10 @@ export class RemoteView {
   // ---------- copia dello schermo del prompter ----------
 
   setScript(m) {
-    this.script = { id: m.id, text: m.text || '', html: m.html || null };
+    const same = this.script?.id === m.id;
+    this.script = { id: m.id, title: m.title, rev: m.rev || 0, text: m.text || '', html: m.html || null };
     this.el.ptext.replaceChildren(renderLines(scriptLines(this.script)));
-    this.offset = 0;
+    if (!same) this.offset = 0; // stesso script modificato: si resta dove si era, poi si segue l'iPad
     this.layout();
     this.render();
   }
@@ -316,6 +318,12 @@ export class RemoteView {
   bindPreview() {
     const p = this.el.preview;
     let lastSent = 0;
+    onLongPress(p, (x, y) => {
+      if (this.drag?.moved || !this.script) return;
+      this.drag = null;
+      const i = paragraphAt(this.el.ptext, y);
+      if (i >= 0) this.onLongPress?.(i);
+    });
     p.addEventListener('pointerdown', e => {
       this.drag = { id: e.pointerId, y: e.clientY, start: this.offset, moved: false };
       try { p.setPointerCapture(e.pointerId); } catch {}

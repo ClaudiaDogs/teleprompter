@@ -5,7 +5,7 @@
 // già passati sotto la linea guida: 0 = prima riga sulla guida, maxOffset = ultima riga sulla guida.
 import { settings } from './settings.js';
 import { db } from './db.js';
-import { h, clamp, toast, fmtTime, estimateSeconds, WPM } from './util.js';
+import { h, clamp, toast, fmtTime, estimateSeconds, WPM, onLongPress, paragraphAt } from './util.js';
 import { buildPanel } from './panel.js';
 import { VoiceListener, WORD_RE, norm, findMatch, voiceSupported } from './voice.js';
 import { settingsSchema } from './settings-schema.js';
@@ -13,10 +13,34 @@ import { scriptLines, renderLines } from './rich.js';
 
 const BAR_HIDE_MS = 2500;
 const DRAG_THRESHOLD = 8;
+const FLIP_KEY = 'tp.displayFlip'; // ribaltamento proprio del secondo schermo
+
+function displayFlip() {
+  try {
+    const f = JSON.parse(localStorage.getItem(FLIP_KEY) || '{}');
+    return { flipH: !!f.flipH, flipV: !!f.flipV };
+  } catch { return { flipH: false, flipV: false }; }
+}
+
+// Dove sta l'indice i di una lista di parole dopo una modifica: prefisso e suffisso comuni restano
+// al loro posto, dentro la zona cambiata si va in proporzione.
+function wordMapper(oldW, newW) {
+  let p = 0;
+  while (p < oldW.length && p < newW.length && oldW[p] === newW[p]) p++;
+  let q = 0;
+  while (q < oldW.length - p && q < newW.length - p && oldW[oldW.length - 1 - q] === newW[newW.length - 1 - q]) q++;
+  const oldMid = oldW.length - p - q, newMid = newW.length - p - q;
+  return i => {
+    if (i < p) return i;
+    if (i >= oldW.length - q) return i + newW.length - oldW.length;
+    return p + (oldMid ? Math.floor(((i - p) * newMid) / oldMid) : 0);
+  };
+}
 
 export class Prompter {
-  constructor({ onClose }) {
+  constructor({ onClose, onLongPress }) {
     this.onClose = onClose;
+    this.onLongPress = onLongPress; // tocco lungo su un paragrafo: (indice) → modifica
     const q = id => document.getElementById(id);
     this.el = {
       view: q('view-prompter'), stage: q('stage'), mirror: q('mirror'), viewport: q('viewport'),
@@ -151,19 +175,68 @@ export class Prompter {
     this.voiceDirty = false;
   }
 
+  // Testo dello script cambiato (modifica dall'autore, dal tocco lungo…) mentre è aperto: si ridisegna
+  // tenendo il punto di lettura sulla stessa parola, senza fermare lo scorrimento.
+  replaceText(script) {
+    if (!this.isOpen || this.script?.id !== script.id) return false;
+    const oldWords = this.words.map(w => w.n);
+    let anchor = -1, delta = 0;
+    if (this.words.length) {
+      anchor = this.wordIndexAt(this.offset);
+      delta = anchor >= 0 ? this.offset - this.wordTop(anchor) : this.offset;
+    }
+    const { voiceIndex, voiceDirty } = this;
+    this.script = script;
+    this.renderScript(script);
+    this.layout();
+    const map = wordMapper(oldWords, this.words.map(w => w.n));
+    const last = this.words.length - 1;
+    if (anchor >= 0 && last >= 0) {
+      this.anim = null;
+      this.offset = clamp(this.wordTop(clamp(map(anchor), 0, last)) + delta, 0, this.maxOffset);
+    }
+    this.voiceIndex = voiceIndex >= 0 ? Math.min(map(voiceIndex), last) : -1;
+    this.voiceDirty = voiceDirty;
+    if (this.follower) this.follower.status = null; // si riparte dalla prossima posizione dell'iPad
+    this.render(true);
+    this.emitStatus();
+    return true;
+  }
+
+  // Ultima parola la cui riga sta sopra (o sulla) posizione y del testo.
+  wordIndexAt(y) {
+    let lo = 0, hi = this.words.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.wordTop(mid) <= y + 1) lo = mid + 1; else hi = mid;
+    }
+    return lo - 1;
+  }
+
+  // Paragrafo che sta sotto la linea guida.
+  paragraphAtGuide() {
+    const ps = this.el.text.children, y = this.offset + this.linePx / 2;
+    let lo = 0, hi = ps.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (ps[mid].offsetTop <= y) lo = mid + 1; else hi = mid;
+    }
+    return Math.max(0, lo - 1);
+  }
+
   scriptDuration() {
     return this.script.duration || estimateSeconds(this.script.text) || 60;
   }
 
   // ---------- aspetto e misure ----------
 
-  // Impostazioni in uso: le proprie oppure, sul secondo schermo, quelle dell'iPad così come sono,
-  // anche lo specchio. Il secondo schermo impagina con le misure in pixel dell'iPad e poi
+  // Impostazioni in uso: le proprie oppure, sul secondo schermo, quelle dell'iPad tranne il
+  // ribaltamento, che ogni secondo schermo sceglie per sé (FLIP_KEY). Il secondo schermo impagina con le misure in pixel dell'iPad e poi
   // ingrandisce tutta la scena (fitHost): righe, a capo e posizioni sono identici all'iPad.
   cfg() {
     const f = this.follower;
     if (!f) return settings.get();
-    return this.cfgCache ??= { ...(f.settings || settings.get()) };
+    return this.cfgCache ??= { ...(f.settings || settings.get()), ...displayFlip() };
   }
 
   // Scena del secondo schermo: grande come lo schermo dell'iPad, poi scalata per stare
@@ -442,9 +515,16 @@ export class Prompter {
   command(name, arg) {
     const s = this.cfg();
     if (this.follower) {
-      // il secondo schermo segue l'iPad in tutto: qui solo schermo intero e chiusura
+      // il secondo schermo segue l'iPad in tutto: qui solo schermo intero, chiusura e il suo ribaltamento
       if (name === 'fullscreen') this.toggleFullscreen();
       else if (name === 'close') { this.close(); return; }
+      else if (name === 'flipH' || name === 'flipV') {
+        const f = displayFlip();
+        f[name] = !f[name];
+        try { localStorage.setItem(FLIP_KEY, JSON.stringify(f)); } catch {}
+        this.cfgCache = null;
+        this.applyStyle();
+      }
       this.showBar();
       return;
     }
@@ -650,7 +730,7 @@ export class Prompter {
   }
 
   onKey(e) {
-    if (e.target.closest?.('input:not([type=range]):not([type=checkbox]), textarea, select')) return;
+    if (e.target.closest?.('input:not([type=range]):not([type=checkbox]), textarea, select, [contenteditable]')) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const map = {
       ' ': 'toggle', Enter: 'toggle', ArrowUp: 'faster', ArrowDown: 'slower',
@@ -671,6 +751,13 @@ export class Prompter {
 
   bindStage() {
     const st = this.el.stage;
+    // tocco lungo sul testo: modifica del paragrafo, lo scorrimento continua
+    onLongPress(st, (x, y) => {
+      if (!this.isOpen || (this.ptr && this.ptr.moved)) return;
+      if (this.ptr) this.ptr.long = true;
+      const i = paragraphAt(this.el.text, y);
+      if (i >= 0) this.onLongPress?.(i);
+    });
     st.addEventListener('pointerdown', e => {
       if (e.button > 0 || this.ptr) return;
       if (this.follower) { this.showBar(); return; }
@@ -682,6 +769,7 @@ export class Prompter {
     st.addEventListener('pointermove', e => {
       const p = this.ptr;
       if (!p || p.id !== e.pointerId) { if (e.pointerType === 'mouse') this.showBar(); return; }
+      if (p.long) return;
       const s = this.cfg();
       if (p.kind === 'text') {
         if (!p.moved) {
@@ -714,7 +802,7 @@ export class Prompter {
       this.ptr = null;
       if (this.dragging) this.voiceDirty = true;
       this.dragging = false;
-      if (!p.moved && e.type === 'pointerup') this.toggle();
+      if (!p.moved && !p.long && e.type === 'pointerup') this.toggle();
     };
     st.addEventListener('pointerup', end);
     st.addEventListener('pointercancel', end);
@@ -777,7 +865,8 @@ export class Prompter {
     const s = this.cfg();
     const moving = this.phase === 'playing' && !this.dragging && !this.anim && this.maxOffset > 0;
     return {
-      open: true, scriptId: this.script.id, title: this.script.title, phase: this.phase,
+      open: true, scriptId: this.script.id, rev: this.script.rev || 0, para: this.paragraphAtGuide(),
+      title: this.script.title, phase: this.phase,
       progress: this.maxOffset > 0 ? this.offset / this.maxOffset : 0,
       velocity: moving ? this.pxPerSec() / this.maxOffset : 0, // frazione di script al secondo
       elapsed: this.elapsed, remaining: this.remaining(), countLeft: this.countLeft,

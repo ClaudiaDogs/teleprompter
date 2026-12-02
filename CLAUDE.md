@@ -57,7 +57,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   improvvisa. Prova senza microfono: sostituire `window.webkitSpeechRecognition` con una classe finta che chiama
   `onresult` (il riconoscitore si legge al play).
 
-## Telecomando e secondo schermo (`link.js`, `mqtt.js`, `remote.js`)
+## Telecomando, secondo schermo e autore (`link.js`, `mqtt.js`, `remote.js`, `author.js`)
 - I messaggi passano da **broker MQTT pubblici gratuiti su wss** (emqx 8084, mosquitto 8081, hivemq 8884), con un
   client MQTT 3.1.1 minimo scritto in casa (`mqtt.js`). Argomenti `slimdogs-teleprompter/v1/<codice>/h`
   (iPad → client) e `/c` (client → iPad). Tutto cifrato AES-GCM con chiave PBKDF2(codice:PIN): un PIN sbagliato
@@ -66,6 +66,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - I broker sono QoS 0 e **i messaggi possono perdersi**: l'iPad rimanda le impostazioni ogni 2 s; i client che non
   hanno impostazioni o lo script giusto risalutano (`hello`) e l'iPad rimanda tutto; il telefono tiene le sue
   modifiche in `pending` finché l'iPad non le conferma.
+- Ruoli dei client: `remote` (telecomando), `display` (secondo schermo), `author` (solo testo da modificare,
+  `AuthorView`). `LinkHost.send(msg, role)` accetta anche un elenco di ruoli.
+- **Modifiche al testo**: tutte (autore, tocco lungo su iPad/secondo schermo/telefono) passano da `applyEdit` in
+  `app.js` sull'iPad, una alla volta. Gli script hanno `rev`; chi modifica manda `{id, baseRev, nonce, title, text,
+  html}` e, se `baseRev` è vecchia, `merge3` (`merge.js`) fonde riga per riga con la versione attuale (ultime 20
+  versioni in memoria; senza base vince l'ultima). La risposta è uno `script` con `ack` = nonce; i client rimandano
+  finché non arriva (rimandare è innocuo). `Prompter.replaceText` ridisegna tenendo il punto di lettura sulla stessa
+  parola, senza fermare lo scorrimento. `status` porta anche `rev` e `para` (paragrafo sotto la guida).
+- Tocco lungo (`onLongPress`/`paragraphAt` in `util.js`, 550 ms) → `QuickEdit` (`quickedit.js`), riquadro non modale
+  dalla parte opposta alla linea guida.
 - Secondo schermo: `Prompter.open(script, {follow})` segue lo stato dell'iPad con estrapolazione della velocità.
   Secondo schermo e anteprima del telefono impaginano la scena **in pixel dell'iPad** (`stageW`×`stageH`) e poi la
   scalano con `transform` (`Prompter.fitHost`, `#rm-pstage`), così le righe vanno a capo negli stessi punti.
@@ -75,10 +85,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Decisioni dell'utente da rispettare
 - Il telefono-telecomando mostra **esattamente** ciò che vede chi legge, ma **mai a specchio**; il secondo schermo
-  segue tutte le impostazioni dell'iPad, **specchio compreso** (non ha ribaltamenti propri).
+  segue le impostazioni dell'iPad **tranne il ribaltamento**: ogni secondo schermo ha i suoi tasti H/V, ricordati sul
+  dispositivo (`tp.displayFlip`), la prima volta dritto.
+- Sull'iPad il tocco breve sul testo fa play/pausa, il **tocco lungo** apre la modifica del paragrafo (anche sul
+  secondo schermo e sul telefono) e lo scorrimento continua.
 - Sul telefono il tocco sul testo **non** fa play/pausa (solo dal tasto); il trascinamento sposta il testo sull'iPad.
+- L'autore vede solo il testo (con formattazione e titolo), segue da solo lo script in lettura (barra rossa sul
+  paragrafo, «Segui la lettura») e può scegliere altri script dalla libreria senza aprirli sul prompter.
 - Dal telefono si cambiano tutte le impostazioni del prompter (tranne il lato del pannello, che è solo dell'iPad).
 - «Incolla» apre un riquadro dove tenere premuto e scegliere Incolla: la lettura automatica degli appunti viene
   rifiutata da molti browser. Su iPhone Safari lo schermo intero non esiste: l'alternativa è l'app sulla schermata Home.
 - Idee per il futuro, non ancora chieste: segnaposti e capitoli, note di regia, profili di impostazioni,
-  importazione .docx, modifica del testo dal telefono.
+  importazione .docx.

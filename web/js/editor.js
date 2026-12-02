@@ -1,14 +1,10 @@
 import { db } from './db.js';
 import { toast, fmtTime, estimateSeconds, countWords, WPM } from './util.js';
-import { fromDOM, scriptLines, renderLines, scriptFields, pasteRich } from './rich.js';
-
-// Comandi della barra di formattazione (document.execCommand: l'unico modo che funziona
-// in tutti i browser, Safari compreso, per formattare la selezione di un campo modificabile).
-const COMMANDS = { bold: 'bold', italic: 'italic', underline: 'underline', strike: 'strikeThrough' };
-const HIGHLIGHT = '#ffeb3b';
+import { fromDOM, scriptLines, renderLines, scriptFields, pasteRich, bindFormatBar } from './rich.js';
 
 export class Editor {
-  constructor({ onBack, onRead }) {
+  constructor({ onBack, onRead, onSave }) {
+    this.onSave = onSave;
     const q = id => document.getElementById(id);
     this.el = { title: q('ed-title'), text: q('ed-text'), min: q('ed-min'), sec: q('ed-sec'),
       stats: q('ed-stats'), saved: q('ed-saved'), tools: q('ed-tools') };
@@ -19,15 +15,7 @@ export class Editor {
     for (const k of ['title', 'text', 'min', 'sec']) this.el[k].addEventListener('input', onInput);
     this.el.text.addEventListener('paste', e => { if (pasteRich(e)) onInput(); });
 
-    // I pulsanti non devono togliere la selezione al testo.
-    this.el.tools.addEventListener('pointerdown', e => { if (e.target.closest('[data-fmt]')) e.preventDefault(); });
-    this.el.tools.addEventListener('mousedown', e => { if (e.target.closest('[data-fmt]')) e.preventDefault(); });
-    this.el.tools.addEventListener('click', e => {
-      const b = e.target.closest('[data-fmt]');
-      if (!b) return;
-      this.format(b.dataset.fmt);
-      onInput();
-    });
+    bindFormatBar(this.el.tools, this.el.text, onInput);
 
     q('ed-estimate').addEventListener('click', () => {
       const est = estimateSeconds(this.fields().text);
@@ -67,14 +55,6 @@ export class Editor {
     return scriptFields(fromDOM(this.el.text));
   }
 
-  format(kind) {
-    this.el.text.focus();
-    if (kind === 'clear') document.execCommand('removeFormat');
-    else if (kind === 'highlight') {
-      if (!document.execCommand('hiliteColor', false, HIGHLIGHT)) document.execCommand('backColor', false, HIGHLIGHT);
-    } else document.execCommand(COMMANDS[kind]);
-  }
-
   readDuration() {
     const { min, sec } = this.el;
     if (min.value === '' && sec.value === '') return null;
@@ -109,8 +89,10 @@ export class Editor {
     s.html = html;
     s.duration = this.readDuration();
     s.updatedAt = Date.now();
+    s.rev = (s.rev || 0) + 1; // gli autori collegati vedono che il testo è cambiato
     this.isDirty = false;
     await db.put(s);
     this.el.saved.textContent = 'Salvato';
+    this.onSave?.(s);
   }
 }

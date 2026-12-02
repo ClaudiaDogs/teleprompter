@@ -9,8 +9,11 @@
 // Messaggi (dentro la cifratura)
 //   telefono → iPad: {t:'hello'|'ping'|'bye', from, role} · {t:'cmd', from, c, arg}
 //   iPad → telefono: {t:'welcome', to} · {t:'status'|'library'|'script'|'settings', to?, for?}
+//   ruoli: 'remote' (telecomando), 'display' (secondo schermo), 'author' (solo testo, da modificare);
+//   `for` è un ruolo o un elenco di ruoli.
 import { MqttWs } from './mqtt.js';
 
+const ROLES = ['remote', 'display', 'author'];
 const BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://test.mosquitto.org:8081/mqtt',
@@ -103,9 +106,9 @@ export class LinkHost {
   }
 
   counts() {
-    let remote = 0, display = 0;
-    for (const c of this.clients.values()) c.role === 'display' ? display++ : remote++;
-    return { remote, display };
+    const n = { remote: 0, display: 0, author: 0 };
+    for (const c of this.clients.values()) n[c.role]++;
+    return n;
   }
 
   has(role) {
@@ -182,7 +185,7 @@ export class LinkHost {
     if (msg.t === 'hello' || (!conn && msg.t === 'ping')) {
       const isNew = !conn;
       conn = conn || { id, send: m => this.send({ ...m, to: id }) };
-      conn.role = msg.role === 'display' ? 'display' : 'remote';
+      conn.role = ROLES.includes(msg.role) ? msg.role : 'remote';
       conn.v = typeof msg.v === 'string' ? msg.v : '';
       conn.seen = Date.now();
       this.clients.set(id, conn);
@@ -196,7 +199,7 @@ export class LinkHost {
     if (msg.t === 'cmd') this.onMessage?.(msg, conn);
   }
 
-  // role: solo i dispositivi con quel ruolo lo usano; senza ruolo va a tutti
+  // role: solo i dispositivi con quel ruolo (o con uno di quei ruoli) lo usano; senza ruolo va a tutti
   async send(msg, role) {
     if (!this.key || !this.brokers.some(b => b.up)) return;
     const bytes = await seal(this.key, role ? { ...msg, for: role } : msg);
@@ -285,7 +288,7 @@ export class LinkClient {
     const msg = await unseal(this.key, bytes);
     if (!msg) return;
     if (msg.to && msg.to !== this.id) return;
-    if (msg.for && msg.for !== this.role) return;
+    if (msg.for && ![].concat(msg.for).includes(this.role)) return;
     this.lastHeard = Date.now();
     this.brokerSince = Date.now();
     if (msg.t === 'welcome') { this.set('connected'); this.onVersion?.(msg.v || ''); return; }

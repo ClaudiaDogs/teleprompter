@@ -156,17 +156,14 @@ function notifyEditors(s) {
   for (const c of host.clients.values()) if (c.editing === s.id) c.send(msg);
 }
 
-// Tocco lungo: riquadro con il paragrafo, poi lo script intero con il paragrafo cambiato.
+// Tocco lungo: editor a schermo intero con tutto lo script, aperto sul paragrafo toccato.
 const quickEditor = new QuickEdit();
 async function quickEdit(script, index, send) {
   const lines = scriptLines(script);
   if (index < 0 || index >= lines.length) return;
-  // il riquadro va dalla parte opposta alla linea guida, così chi legge continua a vedere il testo
-  const c = prompter.cfg(), guide = c.flipV ? 100 - c.guidePos : c.guidePos;
-  const res = await quickEditor.open(lines, index, { top: clientRole !== 'remote' && guide > 50 });
-  if (!res || JSON.stringify(res) === JSON.stringify([lines[index]])) return;
-  const all = [...lines.slice(0, index), ...res, ...lines.slice(index + 1)];
-  send({ id: script.id, baseRev: script.rev || 0, nonce: Math.random().toString(36).slice(2), title: script.title, ...scriptFields(all) });
+  const res = await quickEditor.open(lines, index);
+  if (!res || JSON.stringify(res) === JSON.stringify(lines)) return;
+  send({ id: script.id, baseRev: script.rev || 0, nonce: Math.random().toString(36).slice(2), title: script.title, ...scriptFields(res) });
 }
 
 // Telefono e secondo schermo: la modifica si rimanda finché l'iPad non conferma (i messaggi possono perdersi).

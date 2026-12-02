@@ -1,14 +1,12 @@
-// Modifica veloce di un paragrafo con un tocco lungo sul testo (iPad, secondo schermo, telefono).
-// Il riquadro non è modale: il prompter continua a scorrere e chi legge vede ancora il testo.
-// Sta dalla parte opposta alla linea guida e sopra la tastiera a schermo.
+// Modifica del testo con un tocco lungo (iPad, secondo schermo, telefono). Si apre a schermo intero
+// con tutto lo script, già sul paragrafo toccato: l'anteprima del prompter sparisce finché si modifica,
+// lo scorrimento intanto continua (sugli altri dispositivi si vede normalmente).
 import { renderLines, fromDOM, pasteRich, bindFormatBar } from './rich.js';
-
-const plain = line => line.map(r => r.t).join('');
 
 export class QuickEdit {
   constructor() {
     const q = id => document.getElementById(id);
-    this.el = { dlg: q('qe-dialog'), text: q('qe-text'), before: q('qe-before'), after: q('qe-after'), tools: q('qe-tools') };
+    this.el = { dlg: q('qe-dialog'), text: q('qe-text'), body: q('qe-body'), tools: q('qe-tools') };
     this.resolve = null;
     const { text } = this.el;
     const empty = () => text.classList.toggle('empty', !text.textContent.trim());
@@ -23,30 +21,35 @@ export class QuickEdit {
       else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); this.finish(true); }
     });
     this.el.dlg.addEventListener('cancel', e => { e.preventDefault(); this.finish(false); });
+    // i tocchi non arrivano al prompter che sta sotto
+    for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) this.el.dlg.addEventListener(ev, e => e.stopPropagation());
     visualViewport?.addEventListener('resize', () => this.place());
     visualViewport?.addEventListener('scroll', () => this.place());
   }
 
   get isOpen() { return this.el.dlg.open; }
 
-  // lines: righe dello script (rich.js); index: paragrafo da modificare; top: riquadro in alto.
-  // Restituisce le nuove righe al posto del paragrafo (anche più di una, o nessuna), oppure null.
-  open(lines, index, { top = false } = {}) {
+  // lines: righe dello script (rich.js); index: paragrafo toccato.
+  // Restituisce le righe dello script modificato, oppure null se si annulla.
+  open(lines, index) {
     this.finish(false);
-    const { dlg, text, before, after } = this.el;
-    before.textContent = index > 0 ? plain(lines[index - 1]) : '';
-    after.textContent = index < lines.length - 1 ? plain(lines[index + 1]) : '';
-    before.hidden = !before.textContent;
-    after.hidden = !after.textContent;
-    text.replaceChildren(renderLines([lines[index]], { editor: true }));
+    const { dlg, text, body } = this.el;
+    text.replaceChildren(renderLines(lines, { editor: true }));
     text.classList.toggle('empty', !text.textContent.trim());
-    dlg.classList.toggle('top', top);
     if (!dlg.open) dlg.show();
     this.place();
-    // cursore in fondo al paragrafo (sull'iPad la tastiera compare toccando il riquadro)
+    const p = text.children[Math.min(index, text.children.length - 1)];
+    // il paragrafo toccato a un terzo dello schermo, con il cursore in fondo e un lampo di colore
+    if (p) {
+      body.scrollTop = Math.max(0, p.offsetTop - body.clientHeight / 3);
+      p.classList.remove('qe-flash');
+      void p.offsetWidth;
+      p.classList.add('qe-flash');
+      setTimeout(() => p.classList.remove('qe-flash'), 1300);
+    }
     text.focus({ preventScroll: true });
     const sel = getSelection(), r = document.createRange();
-    r.selectNodeContents(text);
+    r.selectNodeContents(p || text);
     r.collapse(false);
     sel.removeAllRanges();
     sel.addRange(r);
@@ -57,19 +60,18 @@ export class QuickEdit {
     const res = this.resolve;
     if (!res) return;
     this.resolve = null;
-    let out = save ? fromDOM(this.el.text) : null;
-    if (out && !out.length) out = [[]]; // paragrafo svuotato: resta una riga vuota
+    for (const p of this.el.text.querySelectorAll('.qe-flash')) p.classList.remove('qe-flash');
+    const out = save ? fromDOM(this.el.text) : null;
     this.el.text.blur();
     this.el.dlg.close();
     res(out);
   }
 
-  // Con la tastiera a schermo aperta il riquadro in basso le sta sopra.
+  // Con la tastiera a schermo aperta l'editor occupa solo la parte visibile.
   place() {
-    const { dlg } = this.el;
-    if (!dlg.open || dlg.classList.contains('top')) { dlg.style.bottom = ''; return; }
-    const vv = visualViewport;
-    const covered = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
-    dlg.style.bottom = 12 + covered + 'px';
+    const { dlg } = this.el, vv = visualViewport;
+    if (!dlg.open || !vv) return;
+    dlg.style.top = vv.offsetTop + 'px';
+    dlg.style.height = vv.height + 'px';
   }
 }

@@ -242,19 +242,17 @@
   </div>
 </section>
 
-<!-- MODIFICA VELOCE (tocco lungo sul testo) -->
+<!-- MODIFICA DEL TESTO (tocco lungo sul testo), a schermo intero -->
 <dialog id="qe-dialog" class="qe">
   <div class="qe-head">
-    <strong>Modifica</strong>
+    <button id="qe-cancel" class="btn">Annulla</button>
+    <strong>Modifica testo</strong>
     <span class="muted small">la lettura continua</span>
-    <button id="qe-cancel" class="btn small">Annulla</button>
-    <button id="qe-save" class="btn small primary">Salva</button>
+    <button id="qe-save" class="btn primary">Salva</button>
   </div>
   <div id="qe-tools" class="ed-tools qe-tools" role="toolbar" aria-label="Formattazione"></div>
-  <div class="qe-body">
-    <p id="qe-before" class="qe-ctx"></p>
-    <div id="qe-text" class="rich-input qe-text" contenteditable="true" spellcheck="true" data-placeholder="Riga vuota"></div>
-    <p id="qe-after" class="qe-ctx"></p>
+  <div id="qe-body" class="qe-body">
+    <div id="qe-text" class="rich-input qe-text" contenteditable="true" spellcheck="true" data-placeholder="Script vuoto"></div>
   </div>
 </dialog>
 

@@ -382,23 +382,26 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .6); }
 #rm-settings-body .psec h3 { margin-top: 18px; }
 #rm-settings-body { padding-bottom: 40px; }
 
-/* ---------- modifica veloce (tocco lungo sul testo) ---------- */
+/* ---------- modifica del testo (tocco lungo), a schermo intero ---------- */
 dialog.qe {
-  position: fixed; left: 50%; transform: translateX(-50%); top: auto; bottom: 12px; margin: 0; z-index: 50;
-  width: min(760px, calc(100vw - 24px)); max-height: 42dvh; padding: 0; display: none; flex-direction: column;
-  border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--text);
-  box-shadow: 0 10px 40px rgba(0, 0, 0, .6);
+  position: fixed; inset: 0; top: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  z-index: 50; display: none; flex-direction: column; border: 0; background: var(--bg); color: var(--text);
 }
 dialog.qe[open] { display: flex; }
-dialog.qe.top { top: 12px; bottom: auto; }
-.qe-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--line); }
-.qe-head strong { font-size: 16px; }
+.qe-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.qe-head strong { font-size: 17px; }
 .qe-head .muted { flex: 1; }
-.qe-tools { padding: 6px 10px; }
-.qe-body { overflow-y: auto; padding: 8px 16px 12px; font-size: 19px; line-height: 1.45; }
-.qe-ctx { margin: 0; color: var(--muted); font-size: 15px; white-space: pre-wrap; overflow: hidden;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.qe-text { outline: none; padding: 8px 10px; margin: 6px 0; border-radius: 8px; background: var(--bg); border: 1px solid var(--blue); min-height: 1.6em; }
+.qe-tools { padding: 8px 14px; }
+.qe-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.qe-text { outline: none; padding: 18px 20px 40vh; font-size: 20px; line-height: 1.5; min-height: 100%; }
+.qe-text p { border-radius: 4px; transition: background-color 1.2s ease; }
+.qe-text p.qe-flash { background-color: rgba(10, 132, 255, .28); transition: none; }
+@media (max-width: 600px) {
+  .qe-head .muted { display: none; }
+  .qe-head strong { flex: 1; }
+  .qe-text { font-size: 18px; padding: 14px 14px 40vh; }
+}
 
 /* ---------- autore: solo testo, da modificare ---------- */
 #view-author {

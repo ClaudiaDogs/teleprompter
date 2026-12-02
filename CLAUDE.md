@@ -74,8 +74,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   versioni in memoria; senza base vince l'ultima). La risposta è uno `script` con `ack` = nonce; i client rimandano
   finché non arriva (rimandare è innocuo). `Prompter.replaceText` ridisegna tenendo il punto di lettura sulla stessa
   parola, senza fermare lo scorrimento. `status` porta anche `rev` e `para` (paragrafo sotto la guida).
-- Tocco lungo (`onLongPress`/`paragraphAt` in `util.js`, 550 ms) → `QuickEdit` (`quickedit.js`), riquadro non modale
-  dalla parte opposta alla linea guida.
+- Tocco lungo (`onLongPress`/`paragraphAt` in `util.js`, 550 ms) → `QuickEdit` (`quickedit.js`): editor a **schermo intero**
+  con tutto lo script, aperto sul paragrafo toccato; l'anteprima del prompter su quel dispositivo resta coperta
+  finché si modifica (scelta dell'utente), lo scorrimento continua.
 - Secondo schermo: `Prompter.open(script, {follow})` segue lo stato dell'iPad con estrapolazione della velocità.
   Secondo schermo e anteprima del telefono impaginano la scena **in pixel dell'iPad** (`stageW`×`stageH`) e poi la
   scalano con `transform` (`Prompter.fitHost`, `#rm-pstage`), così le righe vanno a capo negli stessi punti.
